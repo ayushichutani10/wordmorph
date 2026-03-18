@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>WORD MORPH // RED_LINE</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        :root { --red: #ff0000; --dim-red: #440000; --bg: #050000; --panel: rgba(20, 0, 0, 0.8); }
+        
+        * { box-sizing: border-box; cursor: crosshair; }
+        body { 
+            margin: 0; font-family: 'OCR A Std', monospace; 
+            background: var(--bg); color: white; 
+            height: 100vh; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+        }
+
+        /* Scanline Overlay Effect */
+        body::before {
+            content: " "; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 2px, 3px 100%; z-index: 10; pointer-events: none;
+        }
+
+        .game-frame {
+            width: 95vw; height: 90vh; border: 4px double var(--red);
+            padding: 20px; display: flex; flex-direction: column;
+            background: radial-gradient(circleAt Center, #1a0000 0%, #000 100%);
+            box-shadow: inset 0 0 50px #ff000044, 0 0 20px #ff000022;
+            position: relative;
+        }
+
+        /* Top HUD */
+        .hud-top {
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 2px solid var(--red); padding-bottom: 10px; margin-bottom: 15px;
+        }
+
+        .stat-box { border: 1px solid var(--red); padding: 5px 15px; background: var(--dim-red); }
+        .stat-label { font-size: 0.7rem; color: #888; display: block; }
+        .stat-value { font-size: 1.2rem; font-weight: bold; color: var(--red); }
+
+        /* Screens */
+        .screen { flex-grow: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .hidden { display: none !important; }
+
+        h1 { font-size: 6rem; margin: 0; letter-spacing: 15px; text-shadow: 0 0 20px var(--red); }
+        .glitch { animation: glitch 2s infinite; }
+
+        /* Game Grid */
+        .arena { display: grid; grid-template-columns: 1fr 300px 1fr; gap: 20px; height: 100%; }
+        
+        .terminal {
+            border: 1px solid var(--dim-red); background: var(--panel);
+            display: flex; flex-direction: column; position: relative;
+        }
+        .terminal.active { border: 2px solid var(--red); box-shadow: 0 0 15px var(--red); }
+        .terminal-header { background: var(--red); color: black; padding: 5px; font-weight: bold; font-size: 0.8rem; }
+
+        .word-log { flex-grow: 1; overflow-y: auto; padding: 10px; font-size: 1.1rem; }
+        .word-entry { padding: 5px; border-bottom: 1px solid #220000; color: var(--red); }
+
+        /* Center Focus */
+        .center-column { display: flex; flex-direction: column; justify-content: space-around; align-items: center; }
+        .target-display { text-align: center; border: 2px solid var(--red); padding: 20px; width: 100%; background: #110000; }
+        .target-word { font-size: 2.5rem; color: #fff; text-shadow: 0 0 10px var(--red); }
+
+        /* Controls */
+        .input-area { width: 100%; padding: 20px; text-align: center; }
+        input { 
+            width: 100%; background: #000; border: 2px solid var(--red); 
+            color: white; padding: 15px; font-size: 1.5rem; text-align: center; 
+            outline: none; font-family: inherit;
+        }
+        button {
+            width: 100%; padding: 15px; margin-top: 10px; background: var(--red);
+            color: black; border: none; font-weight: bold; font-size: 1rem; transition: 0.2s;
+        }
+        button:hover { background: white; transform: skewX(-5deg); }
+
+        /* Popups */
+        .modal {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 500px; background: #000; border: 4px solid var(--red);
+            z-index: 100; padding: 40px; text-align: center; box-shadow: 0 0 100px #000;
+        }
+
+        @keyframes glitch {
+            0% { transform: translate(0); }
+            20% { transform: translate(-2px, 2px); }
+            40% { transform: translate(-2px, -2px); }
+            60% { transform: translate(2px, 2px); }
+            80% { transform: translate(2px, -2px); }
+            100% { transform: translate(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-frame">
+        <div class="hud-top">
+            <div class="stat-box"><span class="stat-label">SYSTEM STATUS</span><span class="stat-value" id="status-text">ONLINE</span></div>
+            <div style="text-align: center;">
+                <span class="stat-label">CURRENT MISSION</span>
+                <span id="mission-id" class="stat-value">---</span>
+            </div>
+            <div class="stat-box"><span class="stat-label">USER SCORE</span><span class="stat-value" id="score-val">0000</span></div>
+            <div class="stat-box"><span class="stat-label">STREAK</span><span class="stat-value" id="streak-val">0</span></div>
+        </div>
+
+        <div id="scr-menu" class="screen">
+            <h1 class="glitch">WORD MORPH</h1>
+            <p style="color:var(--red); letter-spacing: 5px;">Change one letter at a time.</p>
+            <button style="width: 300px; margin-top: 50px;" onclick="toRules()">START GAME</button>
+        </div>
+
+        <div id="scr-rules" class="screen hidden">
+            <div style="max-width: 600px; text-align: left; border-left: 4px solid var(--red); padding-left: 20px;">
+                <h2 style="color:var(--red)">HOW TO PLAY</h2>
+                <p>> CHANGE 1 CHARACTER PER CYCLE</p>
+                <p>> VALID WORDS ONLY</p>
+                <p>> BEAT THE AI TO WIN</p>
+            </div>
+            <div style="display: flex; gap: 20px; margin-top: 40px;">
+                <button onclick="play('easy')">EASY</button>
+                <button onclick="play('med')">MED</button>
+                <button onclick="play('hard')">HARD</button>
+            </div>
+        </div>
+
+        <div id="scr-game" class="screen hidden" style="justify-content: flex-start;">
+            <div class="arena">
+                <div id="p-term" class="terminal active">
+                    <div class="terminal-header">YOU</div>
+                    <div id="p-log" class="word-log"></div>
+                    <div class="input-area">
+                        <input id="word-input" placeholder="ENTER_WORD" autocomplete="off">
+                        <button onclick="submitMove()">SUBMIT WORD</button>
+                    </div>
+                </div>
+
+                <div class="center-column">
+                    <div class="target-display">
+                        <span class="stat-label">TARGET SEQUENCE</span>
+                        <div class="target-word" id="target-txt">---</div>
+                    </div>
+                    <div id="thinking-indicator" style="color:var(--red); font-weight:bold;">AWAITING USER...</div>
+                </div>
+
+                <div id="a-term" class="terminal">
+                    <div class="terminal-header">AI_CORE_TERMINAL // READ_ONLY</div>
+                    <div id="a-log" class="word-log"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="popup" class="modal hidden">
+            <h2 id="res-title" style="font-size: 3rem; margin: 0;"></h2>
+            <p id="res-desc" style="margin: 20px 0; color: #888;"></p>
+            <button onclick="location.reload()">TERMINATE</button>
+            <button onclick="restart()" style="background: white;">RE-INITIALIZE</button>
+        </div>
+    </div>
+
+<script>
+    const LEVELS = {
+        easy: [["BAT", "ICE"], ["CAT", "DOG"], ["HOT", "SUN"]],
+        med: [["COLD", "WARM"], ["FIRE", "FREE"], ["BLUE", "PINK"]],
+        hard: [["APPLE", "PEACH"], ["BRAIN", "HEART"], ["LIGHT", "NIGHT"]]
+    };
+
+    let sW, eW, curMode;
+    let hP = [], aP = [], turn = "human", isBusy = false, score = 0, streak = 0;
+
+    function toRules() {
+        document.getElementById('scr-menu').classList.add('hidden');
+        document.getElementById('scr-rules').classList.remove('hidden');
+    }
+
+    function play(d) {
+        curMode = d;
+        const set = LEVELS[d][Math.floor(Math.random()*LEVELS[d].length)];
+        sW = set[0]; eW = set[1];
+        document.getElementById('scr-rules').classList.add('hidden');
+        document.getElementById('scr-game').classList.remove('hidden');
+        document.getElementById('mission-id').innerText = "MORPH_" + d.toUpperCase();
+        init();
+    }
+
+    function init() {
+        hP = [sW]; aP = [sW]; turn = "human"; isBusy = false;
+        document.getElementById("target-txt").innerText = `${sW} ➔ ${eW}`;
+        updateUI(); render();
+    }
+
+    async function checkValidWord(w) {
+        const blacklist = ["SUK", "DAK", "FUK", "KUK"];
+        if(blacklist.includes(w)) return false;
+        try {
+            const r = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${w.toLowerCase()}`);
+            if(!r.ok) return false;
+            const data = await r.json();
+            return data[0].meanings && data[0].meanings.length > 0;
+        } catch { return false; }
+    }
+
+    function isOneLetterDiff(p, n) {
+        if(!n || p.length !== n.length || p === n) return false;
+        let d = 0; for(let i=0; i<p.length; i++) if(p[i] !== n[i]) d++;
+        return d === 1;
+    }
+
+    async function submitMove() {
+        if(turn !== "human" || isBusy) return;
+        const val = document.getElementById("word-input").value.toUpperCase().trim();
+        const last = hP[hP.length-1];
+
+        if(!isOneLetterDiff(last, val)) {
+            flashStatus("INVALID_SEQUENCE");
+            return;
+        }
+
+        isBusy = true;
+        document.getElementById("status-text").innerText = "ANALYZING...";
+        
+        if(await checkValidWord(val)) {
+            hP.push(val); render();
+            document.getElementById("word-input").value = "";
+            if(val === eW) { finish(true); return; }
+            turn = "ai"; updateUI();
+            setTimeout(aiMove, 1200);
+        } else {
+            flashStatus("WORD_NOT_FOUND");
+        }
+        isBusy = false;
+        document.getElementById("status-text").innerText = "ONLINE";
+    }
+
+    async function aiMove() {
+        document.getElementById("thinking-indicator").innerText = "AI_COMPUTING...";
+        const last = aP[aP.length-1];
+        const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        let cands = [];
+        for(let i=0; i<last.length; i++) {
+            for(let c of alpha) {
+                let cand = last.substring(0,i) + c + last.substring(i+1);
+                if(cand !== last && !aP.includes(cand)) cands.push(cand);
+            }
+        }
+        cands.sort(() => Math.random() - 0.5);
+        let found = null;
+        for(let c of cands) { if(await checkValidWord(c)) { found = c; break; } }
+
+        if(found) {
+            aP.push(found); render();
+            if(found === eW) finish(false);
+            else { turn = "human"; updateUI(); }
+        } else { finish(true, "AI_CRITICAL_ERROR_STUCK"); }
+    }
+
+    function render() {
+        const d = (id, list) => {
+            const el = document.getElementById(id); el.innerHTML = "";
+            list.forEach(w => { el.innerHTML += `<div class="word-entry">> ${w}</div>`; });
+            el.scrollTop = el.scrollHeight;
+        };
+        d("p-log", hP); d("a-log", aP);
+    }
+
+    function updateUI() {
+        document.getElementById("p-term").classList.toggle("active", turn === "human");
+        document.getElementById("a-term").classList.toggle("active", turn === "ai");
+        document.getElementById("thinking-indicator").innerText = turn === "human" ? "AWAITING_USER..." : "AI_CORE_ACTIVE...";
+    }
+
+    function flashStatus(msg) {
+        const s = document.getElementById("status-text");
+        s.innerText = msg; s.style.color = "white";
+        setTimeout(() => { s.innerText = "ONLINE"; s.style.color = "var(--red)"; }, 2000);
+    }
+
+    function finish(win, msg) {
+        document.getElementById("popup").classList.remove("hidden");
+        document.getElementById("res-title").innerText = win ? "MISSION_SUCCESS" : "MISSION_FAILURE";
+        document.getElementById("res-desc").innerText = msg || (win ? "Target sequence acquired. Score uploaded." : "AI core reached target first.");
+        if(win) { 
+            streak++; score += 500; 
+            document.getElementById("score-val").innerText = score.toString().padStart(4, '0');
+            document.getElementById("streak-val").innerText = streak;
+        } else { streak = 0; document.getElementById("streak-val").innerText = "0"; }
+    }
+
+    function restart() {
+        document.getElementById("popup").classList.add("hidden");
+        init();
+    }
+
+    document.getElementById("word-input").addEventListener("keypress", (e) => { if(e.key === "Enter") submitMove(); });
+</script>
+</body>
+</html>
